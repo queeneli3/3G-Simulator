@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>3G WCDMA Network Simulator</title>
+<meta name="claude:search" content="Interactive 3G (UMTS/WCDMA) network simulator dashboard. Shows QPSK, 16QAM and 64QAM constellations and waveforms, CDMA spreading and scrambling, the 10 ms radio frame, and a spectrum analyser for the 2110, 2115 and 2120 MHz downlink carriers. A BTS power slider changes link budget, BER and spectral regrowth.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#14212b;--mut:#5d6b78;--line:#d5dce3;--a:#0b7a8a;--b:#c4690a;--c:#a8236a;--g:#2f8f4e;--scr:#0c1a24;--scrt:#bfe9ee;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d141b;--card:#15202a;--ink:#e3ebf1;--mut:#8fa1b0;--line:#28384555;--a:#3ec3d6;--b:#f0a04b;--c:#ef6fae;--g:#5fd184;--scr:#0a1218;--scrt:#bfe9ee}}
+:root[data-theme="dark"]{--bg:#0d141b;--card:#15202a;--ink:#e3ebf1;--mut:#8fa1b0;--line:#283845;--a:#3ec3d6;--b:#f0a04b;--c:#ef6fae;--g:#5fd184;--scr:#0a1218}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 "IBM Plex Sans",system-ui,sans-serif;padding:14px;max-width:1500px;margin:auto}
+h1{font-size:20px;margin:0 0 2px;font-weight:600}h2{font-size:13px;margin:0 0 8px;font-weight:600}
+.sub{color:var(--mut);font-size:12px;margin-bottom:12px}
+.grid{display:grid;gap:12px}.g3{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(420px,1fr))}
+@media(max-width:480px){.g2{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}
+canvas{width:100%;height:210px;display:block;background:var(--scr);border-radius:5px}
+canvas.sq{height:250px}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end}
+label{display:block;font-size:12px;color:var(--mut);margin-bottom:3px}label b{color:var(--ink);font-family:"IBM Plex Mono",monospace;font-weight:500}
+input[type=range]{width:100%;accent-color:var(--a)}select,button{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);width:100%}
+button{cursor:pointer;width:auto}button.p{background:var(--a);color:#fff;border-color:var(--a)}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0}
+.k{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}.k span{font-size:11px;color:var(--mut);display:block}.k strong{font:500 18px "IBM Plex Mono",monospace}
+.k.bad strong{color:var(--c)}.k.ok strong{color:var(--g)}
+table{border-collapse:collapse;width:100%;font:12px "IBM Plex Mono",monospace}th,td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:500}
+tr.hl td{background:color-mix(in srgb,var(--a) 15%,transparent)}
+.wrap{overflow-x:auto}.note{font-size:12px;color:var(--mut)}#ana p{margin:0 0 7px}.leg{font-size:11px;color:var(--mut);margin-top:4px}.leg i{display:inline-block;width:10px;height:3px;margin:0 4px 2px 8px}
+</style></head>
+<body>
+<h1>3G WCDMA downlink simulator</h1>
+<div class="sub">UMTS Band I downlink · 3.84 Mcps · QPSK, 16QAM, 64QAM · carriers at 2110, 2115 and 2120 MHz</div>
+
+<div class="card"><div class="ctl">
+<div><label>BTS transmit power <b id="vP"></b></label><input id="P" type="range" min="20" max="46" step="0.5" value="43"></div>
+<div><label>UE distance from BTS <b id="vD"></b></label><input id="d" type="range" min="0.1" max="5" step="0.1" value="1.5"></div>
+<div><label>Spreading factor</label><select id="sf"><option>4</option><option>8</option><option selected>16</option><option>32</option><option>64</option><option>128</option><option>256</option></select></div>
+<div><label>Modulation shown in waveforms</label><select id="mod"><option value="0">QPSK</option><option value="1" selected>16QAM</option><option value="2">64QAM</option></select></div>
+<div><label>Selected carrier</label><select id="fc"><option>2110</option><option>2115</option><option>2120</option></select></div>
+<div><button class="p" id="rec">Record this point</button> <button id="swp">Sweep 30–46 dBm</button></div>
+</div></div>
+
+<div class="kpi" id="kpi"></div>
+
+<div class="grid g3">
+<div class="card"><h2>QPSK constellation (2 bits/symbol)</h2><canvas class="sq" id="c0"></canvas></div>
+<div class="card"><h2>16QAM constellation (4 bits/symbol)</h2><canvas class="sq" id="c1"></canvas></div>
+<div class="card"><h2>64QAM constellation (6 bits/symbol)</h2><canvas class="sq" id="c2"></canvas></div>
+</div>
+
+<div class="grid g2" style="margin-top:12px">
+<div class="card"><h2>Baseband I and Q waveforms (selected modulation)</h2><canvas id="wIQ"></canvas><div class="leg"><i style="background:var(--a)"></i>I branch<i style="background:var(--b)"></i>Q branch</div></div>
+<div class="card"><h2>Phase modulation: carrier waveform and symbol phase</h2><canvas id="wPH"></canvas><div class="leg">Phase jumps at symbol boundaries. QAM also changes amplitude.</div></div>
+<div class="card"><h2>CDMA spreading: data, OVSF code, chips, scrambling</h2><canvas id="wCD"></canvas><div class="leg" id="cdl"></div></div>
+<div class="card"><h2>CDMA radio frame: 10 ms, 15 slots, 38400 chips</h2><canvas id="wFR"></canvas><div class="leg">Downlink DPCH slot: Data1, TPC, TFCI, Data2, Pilot.</div></div>
+</div>
+
+<div class="grid g2" style="margin-top:12px">
+<div class="card"><h2>Spectrum analyser, 2105–2125 MHz (resolution bandwidth 30 kHz)</h2><canvas id="sp" style="height:270px"></canvas><div class="leg">Shaded band marks the selected carrier. Skirts rise with BTS power because of power amplifier compression.</div></div>
+<div class="card"><h2>BER against BTS power at current distance</h2><canvas id="bp" style="height:270px"></canvas><div class="leg"><i style="background:var(--a)"></i>QPSK<i style="background:var(--b)"></i>16QAM<i style="background:var(--c)"></i>64QAM, dashed line is the current power</div></div>
+</div>
+
+<div class="grid g3" style="margin-top:12px">
+<div class="card"><h2>Frequency plan</h2><div class="wrap"><table id="ft"></table></div><p class="note">Downlink UARFCN = 5 × frequency in MHz. Uplink pair is 190 MHz lower. Carrier spacing 5 MHz, occupied bandwidth about 4.7 MHz.</p></div>
+<div class="card"><h2>Behaviour analysis</h2><div id="ana"></div></div>
+<div class="card"><h2>Recorded points</h2><div class="wrap"><table id="lg"><thead><tr><th>BTS dBm</th><th>Ec/N0</th><th>ACLR</th><th>BER QPSK</th><th>16QAM</th><th>64QAM</th></tr></thead><tbody></tbody></table></div></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const css=()=>getComputedStyle(document.documentElement),col=n=>css().getPropertyValue(n).trim();
+const MN=["QPSK","16QAM","64QAM"],K=[2,4,6],L=[2,4,8];
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const G=(()=>{const r=rng(7),a=[];for(let i=0;i<600;i++){a.push(Math.sqrt(-2*Math.log(r()+1e-9))*Math.cos(6.2832*r()))}return a})();
+const R1=(()=>{const r=rng(11);return Array.from({length:500},()=>Math.floor(r()*64))})(),R2=(()=>{const r=rng(13);return Array.from({length:500},()=>Math.floor(r()*64))})();
+const lev=(m,j)=>(2*j-(L[m]-1))/Math.sqrt(2*(L[m]*L[m]-1)/3);
+function erfc(x){const z=Math.abs(x),t=1/(1+.5*z),r=t*Math.exp(-z*z-1.26551223+t*(1.00002368+t*(.37409196+t*(.09678418+t*(-.18628806+t*(.27886807+t*(-1.13520398+t*(1.48851587+t*(-.82215223+t*.17087277)))))))));return x>=0?r:2-r}
+const Q=x=>.5*erfc(x/Math.SQRT2);
+function aclr(P){return 45-2*Math.max(0,P-43)}
+function model(P,d,sf){
+ const pl=128.1+37.6*Math.log10(d),rx=P+12-pl-10,N=10*Math.log10(Math.pow(10,-101.2/10)+Math.pow(10,-95/10));
+ const ecn0=rx-N,es=ecn0+10*Math.log10(sf),sd=32-2*Math.max(0,P-40);
+ const eff=-10*Math.log10(Math.pow(10,-es/10)+Math.pow(10,-sd/10));
+ const ber=m=>{const M=L[m]*L[m],k=K[m];return Math.max(1e-7,Math.min(.5,(4/k)*(1-1/Math.sqrt(M))*Q(Math.sqrt(3*Math.pow(10,eff/10)/(M-1)))))};
+ return{pl,rx,N,ecn0,es,eff,sd,ber,aclr:aclr(P)}
+}
+const S=()=>({P:+$('P').value,d:+$('d').value,sf:+$('sf').value,mod:+$('mod').value,fc:+$('fc').value});
+function setup(c){const r=c.getBoundingClientRect(),d=devicePixelRatio||1;if(c.width!==Math.round(r.width*d)||c.height!==Math.round(r.height*d)){c.width=Math.round(r.width*d);c.height=Math.round(r.height*d)}const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.font='11px "IBM Plex Mono",monospace';return[x,r.width,r.height]}
+const gridc=()=>col('--line')+'';
+function line(x,pts,color,lw){x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.strokeStyle=color;x.lineWidth=lw||1.5;x.stroke()}
+function txt(x,s,px,py,color,al){x.fillStyle=color||'#bfe9ee';x.textAlign=al||'left';x.fillText(s,px,py)}
+
+function drawConst(id,m,m0){
+ const[x,w,h]=setup($(id)),s=Math.min(w,h),ox=(w-s)/2,sg=Math.sqrt(1/(2*Math.pow(10,m0.eff/10))),sc=s/2/1.55;
+ x.clearRect(0,0,w,h);x.strokeStyle='#ffffff22';x.lineWidth=1;
+ x.beginPath();x.moveTo(ox,h/2);x.lineTo(ox+s,h/2);x.moveTo(w/2,0);x.lineTo(w/2,h);x.stroke();
+ const col2=[col('--a'),col('--b'),col('--c')][m];x.fillStyle=col2;x.globalAlpha=.55;
+ for(let i=0;i<500;i++){const I=lev(m,R1[i]%L[m])+sg*G[i],Qv=lev(m,R2[i]%L[m])+sg*G[i+80];x.fillRect(w/2+I*sc-1.2,h/2-Qv*sc-1.2,2.4,2.4)}
+ x.globalAlpha=1;x.strokeStyle='#fff';x.lineWidth=1;
+ for(let a=0;a<L[m];a++)for(let b=0;b<L[m];b++){x.beginPath();x.arc(w/2+lev(m,a)*sc,h/2-lev(m,b)*sc,3.2,0,6.283);x.stroke()}
+ txt(x,'I',w-12,h/2-5,'#bfe9ee');txt(x,'Q',w/2+6,12,'#bfe9ee');
+ txt(x,'Es/N0 '+m0.eff.toFixed(1)+' dB   BER '+m0.ber(m).toExponential(1),8,h-8,'#bfe9ee')
+}
+function syms(seed,m,n){const r=rng(seed),I=[],Qv=[];for(let i=0;i<=n;i++){I.push(lev(m,Math.floor(r()*L[m])));Qv.push(lev(m,Math.floor(r()*L[m])))}I[n]=I[0];Qv[n]=Qv[0];return[I,Qv]}
+function val(a,u){const i=Math.floor(u),f=u-i;if(f<=.7)return a[i];const s=.5-.5*Math.cos(Math.PI*(f-.7)/.3);return a[i]*(1-s)+a[i+1]*s}
+function drawIQ(seed,s,m0){
+ const[x,w,h]=setup($('wIQ')),n=8,[I,Qv]=syms(seed,s.mod,n),sg=Math.sqrt(1/(2*Math.pow(10,m0.eff/10)));
+ x.clearRect(0,0,w,h);const pw=w-40;
+ for(let i=0;i<=n;i++){x.strokeStyle='#ffffff18';x.setLineDash([3,4]);x.beginPath();x.moveTo(36+pw*i/n,0);x.lineTo(36+pw*i/n,h);x.stroke()}x.setLineDash([]);
+ [[I,h*.25,col('--a'),'I'],[Qv,h*.75,col('--b'),'Q']].forEach(([a,cy,c,nm])=>{
+  x.strokeStyle='#ffffff30';x.beginPath();x.moveTo(36,cy);x.lineTo(w-4,cy);x.stroke();txt(x,nm,8,cy+4,c);
+  const p=[];for(let k=0;k<=n*30;k++){const u=k/30;p.push([36+pw*u/n,cy-(val(a,Math.min(u,n-1e-6))+sg*.6*G[(k+(nm=='Q'?200:0))%600])*h*.19])}line(x,p,c,1.4)});
+ txt(x,MN[s.mod]+' · '+(3840/s.sf).toFixed(0)+' ksym/s at SF '+s.sf,40,h-5,'#bfe9ee')
+}
+function drawPH(seed,s,m0){
+ const[x,w,h]=setup($('wPH')),n=8,[I,Qv]=syms(seed,s.mod,n),sg=Math.sqrt(1/(2*Math.pow(10,m0.eff/10))),pw=w-12,cy=h*.55,p=[];
+ x.clearRect(0,0,w,h);
+ for(let i=0;i<=n;i++){x.strokeStyle='#ffffff18';x.setLineDash([3,4]);x.beginPath();x.moveTo(6+pw*i/n,0);x.lineTo(6+pw*i/n,h);x.stroke()}x.setLineDash([]);
+ for(let k=0;k<=n*60;k++){const u=Math.min(k/60,n-1e-6),th=6.2832*3*u,v=val(I,u)*Math.cos(th)-val(Qv,u)*Math.sin(th)+sg*.5*G[k%600];p.push([6+pw*u/n,cy-v*h*.2])}
+ line(x,p,col('--c'),1.4);
+ for(let i=0;i<n;i++){let d=Math.atan2(Qv[i],I[i])*180/Math.PI;txt(x,Math.round(d)+'°',6+pw*(i+.5)/n,14,'#bfe9ee','center')}
+ txt(x,'s(t) = I·cos(2πfct) − Q·sin(2πfct), fc drawn as 3 cycles per symbol, carrier '+$('fc').value+' MHz',8,h-6,'#bfe9ee')
+}
+function drawCD(seed,s){
+ const[x,w,h]=setup($('wCD')),nb=4,sf=8,pw=w-70,rh=h/4,r=rng(seed),bits=Array.from({length:nb},()=>r()<.5?-1:1),scr=Array.from({length:nb*sf},()=>r()<.5?-1:1),code=Array.from({length:sf},(_,n)=>{let c=3&n,pc=0;while(c){pc^=c&1;c>>=1}return pc?-1:1});
+ x.clearRect(0,0,w,h);const nm=['Data bits','OVSF code','Spread chips','Scrambled'],cs=[col('--a'),col('--b'),col('--g'),col('--c')],tot=nb*sf;
+ for(let row=0;row<4;row++){const cy=rh*(row+.5),amp=rh*.3,p=[];
+  txt(x,nm[row],4,cy-amp-2+8,'#bfe9ee');
+  for(let i=0;i<tot;i++){const b=bits[Math.floor(i/sf)],c=code[i%sf],v=[b,c,b*c,b*c*scr[i]][row],x0=66+pw*i/tot,x1=66+pw*(i+1)/tot;p.push([x0,cy-v*amp],[x1,cy-v*amp])}
+  x.strokeStyle='#ffffff20';x.beginPath();x.moveTo(66,cy);x.lineTo(w,cy);x.stroke();line(x,p,cs[row],1.6)}
+ for(let i=1;i<nb;i++){x.strokeStyle='#ffffff25';x.setLineDash([3,4]);x.beginPath();x.moveTo(66+pw*i/nb,0);x.lineTo(66+pw*i/nb,h);x.stroke()}x.setLineDash([]);
+ $('cdl').textContent='Drawn with 8 chips per bit. Actual SF='+s.sf+' gives '+(3.84e6/s.sf/1e3).toFixed(0)+' ksym/s and a processing gain of '+(10*Math.log10(s.sf)).toFixed(1)+' dB.'
+}
+function drawFR(ts){
+ const[x,w,h]=setup($('wFR')),sw=(w-8)/15,cur=Math.floor((ts/150)%15);x.clearRect(0,0,w,h);
+ for(let i=0;i<15;i++){x.fillStyle=i==cur?col('--a'):'#ffffff14';x.fillRect(4+i*sw+1,22,sw-2,34);txt(x,String(i),4+i*sw+sw/2,43,i==cur?'#000':'#bfe9ee','center')}
+ txt(x,'Radio frame, 10 ms = 38400 chips',4,14,'#bfe9ee');
+ const f=[['Data1',.4,col('--a')],['TPC',.05,col('--b')],['TFCI',.05,col('--g')],['Data2',.3,col('--a')],['Pilot',.2,col('--c')]],bw=w-8;let px=4;
+ x.strokeStyle='#ffffff40';x.beginPath();x.moveTo(4+cur*sw,56);x.lineTo(4,88);x.moveTo(4+(cur+1)*sw,56);x.lineTo(w-4,88);x.stroke();
+ txt(x,'Slot '+cur+': 0.667 ms = 2560 chips',4,84,'#bfe9ee');
+ f.forEach(([n,fr,c])=>{x.fillStyle=c;x.globalAlpha=.85;x.fillRect(px,94,bw*fr-2,50);x.globalAlpha=1;txt(x,n,px+bw*fr/2,114,'#000','center');txt(x,Math.round(2560*fr)+' chips',px+bw*fr/2,132,'#000','center');px+=bw*fr});
+ txt(x,'DPDCH carries Data1/Data2; DPCCH carries TPC, TFCI and Pilot (time multiplexed).',4,170,'#bfe9ee');
+ txt(x,'Chip rate 3.84 Mcps · chip time 260.4 ns · 100 frames/s',4,188,'#bfe9ee')
+}
+function psd(f,P,ac,fcs){let lin=0;for(const c of fcs){const a=Math.abs(f-c);let rc=a<=1.5?1:a<=2.34?.5*(1+Math.cos(Math.PI*(a-1.5)/.84)):0;lin+=rc*Math.pow(10,(P-21.1)/10)+Math.pow(10,(P-21.1-ac)/10)*(a<7.5?(a<2.34?0:1):Math.exp(-(a-7.5)*1.2))}return lin}
+function drawSP(s,m0,ts){
+ const[x,w,h]=setup($('sp')),f0=2105,f1=2125,y0=30,y1=-80,mx=38,my=18,pw=w-mx-8,ph=h-my-22,X=f=>mx+pw*(f-f0)/(f1-f0),Y=v=>my+ph*(y0-v)/(y0-y1);
+ x.clearRect(0,0,w,h);
+ for(let v=y0;v>=y1;v-=20){x.strokeStyle='#ffffff18';x.beginPath();x.moveTo(mx,Y(v));x.lineTo(w-8,Y(v));x.stroke();txt(x,String(v),mx-4,Y(v)+4,'#bfe9ee','right')}
+ for(let f=2105;f<=2125;f+=5){x.strokeStyle='#ffffff18';x.beginPath();x.moveTo(X(f),my);x.lineTo(X(f),my+ph);x.stroke();txt(x,String(f),X(f),h-6,'#bfe9ee','center')}
+ x.fillStyle=col('--a');x.globalAlpha=.16;x.fillRect(X(s.fc-1.92),my,pw*3.84/20,ph);x.globalAlpha=1;
+ const p=[],fcs=[2110,2115,2120],r=rng(Math.floor(ts/120));
+ for(let k=0;k<=pw;k+=1.5){const f=f0+(f1-f0)*k/pw;let v=psd(f,s.P,m0.aclr,fcs)+Math.pow(10,-85/10),dB=10*Math.log10(v)+1.6*(r()-.5)+(Math.abs(f-fcs[Math.round((f-2110)/5)<0?0:Math.min(2,Math.round((f-2110)/5))])<1.5?.4*(r()-.5):0);p.push([mx+k,Y(Math.max(y1,Math.min(y0,dB)))])}
+ x.beginPath();p.forEach((q,i)=>i?x.lineTo(...q):x.moveTo(...q));x.lineTo(mx+pw,Y(y1));x.lineTo(mx,Y(y1));x.fillStyle=col('--a');x.globalAlpha=.18;x.fill();x.globalAlpha=1;line(x,p,col('--a'),1.4);
+ fcs.forEach(c=>{txt(x,c+' MHz',X(c),my-5,'#bfe9ee','center');txt(x,(s.P-21.1).toFixed(1)+' dBm',X(c),Y(s.P-21.1)-4,col('--b'),'center')});
+ txt(x,'dBm / 30 kHz',2,10,'#bfe9ee');txt(x,'ACLR '+m0.aclr.toFixed(1)+' dBc',w-10,10,'#bfe9ee','right')
+}
+function drawBP(s){
+ const[x,w,h]=setup($('bp')),mx=40,my=10,pw=w-mx-10,ph=h-my-26,X=P=>mx+pw*(P-20)/26,Y=l=>my+ph*(0-l)/6;x.clearRect(0,0,w,h);
+ for(let l=0;l>=-6;l--){x.strokeStyle='#ffffff18';x.beginPath();x.moveTo(mx,Y(l));x.lineTo(w-10,Y(l));x.stroke();txt(x,'1e'+l,mx-4,Y(l)+4,'#bfe9ee','right')}
+ for(let P=20;P<=46;P+=5)txt(x,String(P),X(P),h-8,'#bfe9ee','center');
+ txt(x,'BTS power, dBm',w-10,h-8,'#bfe9ee','right');
+ [col('--a'),col('--b'),col('--c')].forEach((c,m)=>{const p=[];for(let P=20;P<=46;P+=.5)p.push([X(P),Y(Math.log10(model(P,s.d,s.sf).ber(m)))]);line(x,p,c,1.8)});
+ x.strokeStyle='#ffffff90';x.setLineDash([4,4]);x.beginPath();x.moveTo(X(s.P),my);x.lineTo(X(s.P),my+ph);x.stroke();x.setLineDash([]);
+ x.strokeStyle='#ffffff40';x.beginPath();x.moveTo(mx,Y(-3));x.lineTo(w-10,Y(-3));x.stroke();txt(x,'BER 1e-3 target',mx+6,Y(-3)-4,'#bfe9ee')
+}
+const fmt=v=>v<1e-6?'<1e-6':v.toExponential(1);
+function kpis(s,m){
+ const b=m.ber(s.mod),raw=3.84e6/s.sf*K[s.mod],bler=1-Math.pow(1-b,1000),gp=raw*.5*(1-bler);
+ const it=[['BTS Tx power',s.P.toFixed(1)+' dBm ('+(Math.pow(10,s.P/10)/1000).toFixed(1)+' W)'],['Path loss',m.pl.toFixed(1)+' dB'],['Rx DPCH power',m.rx.toFixed(1)+' dBm'],['Ec/N0',m.ecn0.toFixed(1)+' dB'],['Es/N0 effective',m.eff.toFixed(1)+' dB'],['BER '+MN[s.mod],fmt(b),b<1e-3?'ok':b>1e-2?'bad':''],['ACLR',m.aclr.toFixed(1)+' dBc',m.aclr<40?'bad':''],['Raw bit rate',(raw/1e3).toFixed(0)+' kbit/s'],['Est. goodput',(gp/1e3).toFixed(0)+' kbit/s']];
+ $('kpi').innerHTML=it.map(([a,b,c])=>'<div class="k '+(c||'')+'"><span>'+a+'</span><strong>'+b+'</strong></div>').join('')
+}
+function analysis(s,m){
+ const b=[0,1,2].map(i=>m.ber(i));let best=-1;b.forEach((v,i)=>{if(v<1e-3)best=i});
+ const need=(i)=>{for(let P=20;P<=46;P+=.5)if(model(P,s.d,s.sf).ber(i)<1e-3)return P;return null};
+ const n2=need(2),n1=need(1);let h='';
+ h+='<p>At '+s.P.toFixed(1)+' dBm and '+s.d.toFixed(1)+' km the best modulation meeting BER 1e-3 is <b>'+(best<0?'none (even QPSK fails)':MN[best])+'</b>. BER: QPSK '+fmt(b[0])+', 16QAM '+fmt(b[1])+', 64QAM '+fmt(b[2])+'.</p>';
+ h+='<p>64QAM needs '+(n2===null?'more power than the amplifier can deliver cleanly here':'about '+n2.toFixed(1)+' dBm')+'; 16QAM needs '+(n1===null?'more than 46 dBm':'about '+n1.toFixed(1)+' dBm')+'. Higher order constellations have less distance between points, so they need roughly 4 dB (16QAM) and 10 dB (64QAM) more Es/N0 than QPSK.</p>';
+ h+=s.P>43?'<p>Above 43 dBm the amplifier compresses. ACLR falls to '+m.aclr.toFixed(1)+' dBc, the spectrum skirts rise into the neighbouring 5 MHz carriers, and the distortion floor ('+m.sd.toFixed(1)+' dB) caps the gain from extra power, which hurts 64QAM first.</p>':s.P<30?'<p>At low power Ec/N0 is '+m.ecn0.toFixed(1)+' dB, so noise and other-cell interference dominate. Despreading gain of '+(10*Math.log10(s.sf)).toFixed(1)+' dB is what keeps QPSK alive; lower the spreading factor only if the link has margin.</p>':'<p>Power is in the normal range: ACLR holds at '+m.aclr.toFixed(0)+' dBc and BER improves steadily with power until compression sets in above about 43 dBm.</p>';
+ $('ana').innerHTML=h
+}
+function ftable(s){
+ $('ft').innerHTML='<tr><th>DL MHz</th><th>UARFCN</th><th>UL MHz</th><th>UL UARFCN</th></tr>'+[2110,2115,2120].map(f=>'<tr class="'+(f==s.fc?'hl':'')+'"><td>'+f+'</td><td>'+5*f+'</td><td>'+(f-190)+'</td><td>'+5*(f-190)+'</td></tr>').join('')
+}
+function row(P,s){const m=model(P,s.d,s.sf),tb=$('lg').tBodies[0],tr=document.createElement('tr');tr.innerHTML='<td>'+P.toFixed(1)+'</td><td>'+m.ecn0.toFixed(1)+'</td><td>'+m.aclr.toFixed(0)+'</td><td>'+fmt(m.ber(0))+'</td><td>'+fmt(m.ber(1))+'</td><td>'+fmt(m.ber(2))+'</td>';tb.appendChild(tr)}
+$('rec').onclick=()=>row(S().P,S());
+$('swp').onclick=()=>{$('lg').tBodies[0].innerHTML='';for(let P=30;P<=46;P+=2.5)row(P,S())};
+let last=0;
+function frame(ts){
+ if(ts-last>80){last=ts;const s=S(),m=model(s.P,s.d,s.sf),seed=Math.floor(ts/2500)+5;
+  $('vP').textContent=s.P.toFixed(1)+' dBm';$('vD').textContent=s.d.toFixed(1)+' km';
+  kpis(s,m);[0,1,2].forEach(i=>drawConst('c'+i,i,m));drawIQ(seed,s,m);drawPH(seed,s,m);drawCD(seed,s);drawFR(ts);drawSP(s,m,ts);drawBP(s);analysis(s,m);ftable(s)}
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script>
+</body></html>
